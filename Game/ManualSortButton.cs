@@ -1,13 +1,12 @@
-using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Keen.Game2.Client.UI.TerminalScreen.Inventory;
-using MonoMod.RuntimeDetour;
+using SE2Core;
 using ShapePath = Avalonia.Controls.Shapes.Path;
 
-namespace AutoSorter;
+namespace AutoSorter.Game;
 
 /// <summary>
 /// Adds a "sort" button to the header of every inventory list in the terminal, next to Keen's
@@ -21,31 +20,8 @@ namespace AutoSorter;
 internal static class ManualSortButton
 {
     private const string ButtonName = "AutoSorter_SortButton";
-    private static Hook? _hook;
-    private delegate void InitOriginal(InventoryList self, bool loadXaml);
-
-    public static void Install()
-    {
-        if (_hook != null) return;
-        var init = typeof(InventoryList).GetMethod("InitializeComponent",
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(bool) }, null)
-            ?? throw new MissingMethodException("InventoryList.InitializeComponent(bool)");
-        _hook = new Hook(init, (InitOriginal orig, InventoryList self, bool loadXaml) =>
-        {
-            orig(self, loadXaml);
-            try { AddButton(self); }
-            catch (Exception e) { Log.Write("Could not add the sort button (the terminal still works): " + e); }
-        });
-        Log.Write("Hook installed on InventoryList.InitializeComponent.");
-    }
-
-    public static void Uninstall()
-    {
-        _hook?.Dispose();
-        _hook = null;
-    }
-
-    private static void AddButton(InventoryList list)
+    /// <summary>Called by the "Sort button" feature's postfix on InventoryList.InitializeComponent.</summary>
+    internal static void AddButton(InventoryList list)
     {
         var connected = list.FindControl<Button>("PART_ShowConnectedButton");
         if (connected?.Parent is not Grid header)
@@ -78,7 +54,7 @@ internal static class ManualSortButton
         const string tip = "Сортировать: одинаковые предметы в один контейнер.\nКонтейнер с «Руда» в названии — только для руды.\nSort: same items into one container; \"Ore\" in a name = ore only";
         ToolTip.SetTip(button, tip);
 
-        button.Click += (_, _) =>
+        button.Click += (_, _) => Hooks.SortButton?.Run(() =>
         {
             try
             {
@@ -115,7 +91,7 @@ internal static class ManualSortButton
                 button.IsEnabled = true;
                 Log.Write("Sort could not start: " + e);
             }
-        };
+        });
 
         header.Children.Add(button);
         ShrinkSearchBoxOnce(list, button, spacer);

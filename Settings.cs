@@ -2,9 +2,10 @@ using System.Text.Json;
 
 namespace AutoSorter;
 
+/// <summary>AutoSorter.json next to the DLL (restart the game after editing). Plain data, no game types.</summary>
 public sealed class Settings
 {
-    /// <summary>The settings in effect; replaced once at plugin start.</summary>
+    /// <summary>The settings in effect; replaced once when the plugin installs.</summary>
     internal static Settings Current { get; set; } = new();
 
     /// <summary>Master switch for the whole plugin.</summary>
@@ -37,9 +38,9 @@ public sealed class Settings
             throw new InvalidDataException("Invalid button settings in AutoSorter.json");
     }
 
-    public static Settings Load()
+    public static Settings Load(string directory)
     {
-        var path = Path.Combine(Log.DirectoryPath, "AutoSorter.json");
+        var path = Path.Combine(directory, "AutoSorter.json");
         Settings settings;
         if (File.Exists(path))
             settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), new JsonSerializerOptions
@@ -48,30 +49,10 @@ public sealed class Settings
         else
         {
             settings = new Settings();
-            File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+            try { File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true })); }
+            catch { /* read-only folder: defaults still apply */ }
         }
         settings.Validate();
         return settings;
-    }
-}
-
-internal static class Log
-{
-    internal static readonly string DirectoryPath = Path.GetDirectoryName(typeof(Log).Assembly.Location)!;
-    private static readonly object Gate = new();
-    internal static void Write(string message)
-    {
-        // Diagnostics must never take down the game (e.g. a read-only plugin directory).
-        try
-        {
-            lock (Gate)
-            {
-                string path = Path.Combine(DirectoryPath, "AutoSorter.log");
-                if (File.Exists(path) && new FileInfo(path).Length > 2 * 1024 * 1024)
-                    File.Move(path, path + ".1", true);
-                File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
-            }
-        }
-        catch { }
     }
 }

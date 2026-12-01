@@ -5,5 +5,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><Compile Include="..\src\Rules.cs" Link="Rules.cs" /><Compile Include="..\src\SortPlan.cs" Link="SortPlan.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\Rules.cs" Link="Rules.cs" /><Compile Include="..\SortPlan.cs" Link="SortPlan.cs" /></ItemGroup>
 </Project>

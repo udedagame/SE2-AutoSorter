@@ -1,10 +1,10 @@
-using System.Runtime.CompilerServices;
 using DynamicData;
 using Keen.Game2.Client.UI.TerminalScreen.Inventory;
 using Keen.Game2.Simulation.StreamedUI.Terminal.Inventories;
 using Keen.Game2.Simulation.WorldObjects.Items;
+using SE2Core;
 
-namespace AutoSorter;
+namespace AutoSorter.Game;
 
 /// <summary>
 /// Which inventories one press of the button may touch: the cargo containers of the list the
@@ -14,15 +14,18 @@ internal static class ContainerSource
 {
     private const ItemTypes Sortable = ItemTypes.Ore | ItemTypes.Material | ItemTypes.Component;
 
-    // The list's full, unfiltered container set. The visible collection hides empty containers
-    // while "hide empty" is on, and empty containers are exactly the room a sort needs.
-    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_inventoryContainers")]
-    private static extern ref SourceList<InventoryContainerViewModel> AllContainers(InventoryListViewModel list);
+    // The list's full, unfiltered container set (InventoryListViewModel._inventoryContainers) and
+    // its "which grid" filter (PassPrimaryFilter). The visible collection hides empty containers
+    // while "hide empty" is on, and empty containers are exactly the room a sort needs. Both are
+    // bound by Hooks.Declare as OPTIONAL members: if a game update renames them, only the hidden
+    // empty containers are left out.
+    private static IEnumerable<InventoryContainerViewModel> AllContainers(InventoryListViewModel list)
+        => Hooks.AllContainersField?.GetValue(list) is SourceList<InventoryContainerViewModel> all
+            ? all.Items
+            : Enumerable.Empty<InventoryContainerViewModel>();
 
-    // The "which grid" dropdown. Applied ourselves to the full set so a hidden container from a
-    // different grid is never pulled in.
-    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "PassPrimaryFilter")]
-    private static extern bool PassPrimaryFilter(InventoryListViewModel list, InventoryContainerViewModel container);
+    private static bool PassPrimaryFilter(InventoryListViewModel list, InventoryContainerViewModel container)
+        => Hooks.PassPrimaryFilterMethod?.Invoke(list, new object[] { container }) is true;
 
     public static List<InventoryModel> SortableInventories(InventoryListViewModel list)
     {
@@ -34,7 +37,7 @@ internal static class ContainerSource
 
         try
         {
-            foreach (var container in AllContainers(list).Items)
+            foreach (var container in AllContainers(list))
                 if (container != null && !seen.Contains(container) && PassPrimaryFilter(list, container) && seen.Add(container))
                     ordered.Add(container);
         }

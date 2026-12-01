@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using SE2Core;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -10,7 +11,7 @@ using Keen.Game2.Simulation.WorldObjects.Items;
 using Keen.VRage.Library.Mathematics;
 using KeenTask = Keen.VRage.Library.Threading.Task<(Keen.Game2.Simulation.WorldObjects.Items.ItemTransferResult, Keen.VRage.Library.Mathematics.FixedPoint, Keen.VRage.Library.Mathematics.FixedPoint)?>;
 
-namespace AutoSorter;
+namespace AutoSorter.Game;
 
 /// <summary>
 /// One press of the sort button: sorts the containers of ONE inventory list (the panel the
@@ -49,6 +50,8 @@ internal sealed class ManualSorter
     // first. Pairs (container, item) the game refused to merge are not tried again this press.
     private readonly HashSet<(int, Guid)> _mergeBlocked = new();
     private bool _merging;
+    // 0.4.2: only one container in the list — merge its duplicate stacks, move nothing.
+    private bool _mergeOnly;
     private int _stacksBefore;
     private int _merges;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -122,16 +125,21 @@ internal sealed class ManualSorter
     private bool Prepare()
     {
         _inventories = ContainerSource.SortableInventories(_list);
-        if (_inventories.Count < 2)
+        if (_inventories.Count == 0)
         {
-            Log.Write($"Sort: {_inventories.Count} sortable container(s) in this list; need at least 2.");
+            Log.Write("Sort: 0 sortable container(s) in this list.");
             // 0.3.2: say it on screen, not only in the log — a silent button looks broken.
-            _status(_inventories.Count == 0
-                ? "AutoSorter: в этом списке нет грузовых контейнеров\nNo cargo containers in this list"
-                : "AutoSorter: в этом списке только 1 грузовой контейнер — сортировать не между чем.\n"
-                  + "Включите «показать подключённые» или откройте терминал станции, где контейнеров больше.\n"
-                  + "Only 1 cargo container in this list — nothing to sort between.");
+            _status("AutoSorter: в этом списке нет грузовых контейнеров\nNo cargo containers in this list");
             return false;
+        }
+        // 0.4.2: with ONE container there is nothing to move between, but its duplicate stacks
+        // ("ore 300" + "ore 5000") must still be merged. 0.4.1 stopped here and did nothing.
+        _mergeOnly = _inventories.Count == 1;
+        LogDuplicates();
+        if (_mergeOnly)
+        {
+            Log.Write($"Sort started (merge only): 1 container '{_inventories[0].EntityName}' {(double)_inventories[0].Mass:0}/{(double)_inventories[0].MaxMass:0}kg.");
+            return true;
         }
 
         var current = Snapshot(out var types);
@@ -169,6 +177,32 @@ internal sealed class ManualSorter
                 current[n].OrderByDescending(kv => kv.Value).Select(kv => $"{(names.TryGetValue(kv.Key, out var nm) ? nm : kv.Key.ToString())} {kv.Value:0.##}"))));
         Log.Write("  homes: " + string.Join(", ", _types.Where(t => _homes.ContainsKey(t.Key)).Select(t => $"{t.Name}->#{_homes[t.Key] + 1}")));
         return true;
+    }
+
+    /// <summary>
+    /// 0.4.2: log every item kind that lies in two or more stacks in one container, with slot
+    /// numbers and amounts, so a "did not merge" report can be checked against the log.
+    /// </summary>
+    private void LogDuplicates()
+    {
+        int found = 0;
+        for (int c = 0; c < _inventories.Count; c++)
+        {
+            var inv = _inventories[c];
+            var items = inv.Items.ToList();
+            var seen = new HashSet<Guid>();
+            foreach (var item in items)
+            {
+                var def = item?.Definition;
+                if (def == null || !seen.Add(def.Guid)) continue;
+                var stacks = Stacks(inv, def.Guid);
+                if (stacks.Count < 2) continue;
+                found++;
+                Log.Write($"  duplicate stacks in #{c + 1} '{inv.EntityName}': {def.DebugNameShort} "
+                    + string.Join(" + ", stacks.Select(s => $"slot {s + 1}={(double)items[s]!.Amount:0.##}")));
+            }
+        }
+        if (found == 0) Log.Write("  duplicate stacks: none found.");
     }
 
     private static string RankName(int rank) => rank switch { 0 => "ore", 1 => "ingots", 2 => "components", _ => "other" };
@@ -271,6 +305,11 @@ internal sealed class ManualSorter
         }
 
         if (TryMergeStep()) return;
+        if (_mergeOnly)
+        {
+            Finish("done");
+            return;
+        }
 
         var current = Snapshot(out _);
         // Real free room right now, as the game shows it (includes tools and anything else).

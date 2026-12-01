@@ -1,32 +1,61 @@
-param(
-    [string]$Dotnet = 'dotnet',
-    [string]$GameDir = 'D:\SteamLibrary\steamapps\common\SpaceEngineers2\Game2',
-    [string]$OutputDirectory = (Split-Path $PSScriptRoot -Parent)
-)
-$ErrorActionPreference = 'Stop'
-& $Dotnet build (Join-Path $PSScriptRoot 'AutoSorter.csproj') -c Release "-p:GameDir=$GameDir" --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-& $Dotnet run --project (Join-Path $PSScriptRoot 'tests/AutoSorter.Tests.csproj') -c Release
-if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
-$binaryDir = Join-Path $PSScriptRoot 'bin/Release/net9.0'
-$stageRoot = Join-Path ([IO.Path]::GetTempPath()) ('AutoSorter-package-' + [guid]::NewGuid())
-$stage = Join-Path $stageRoot 'AutoSorter'
-New-Item -ItemType Directory -Path $stage -Force | Out-Null
-# Explicit allowlist: never redistribute a game DLL or local research output.
-$files = @('AutoSorter.dll', 'AutoSorter.deps.json', 'AutoSorter.runtimeconfig.json',
-    'Mono.Cecil.dll', 'Mono.Cecil.Mdb.dll', 'Mono.Cecil.Pdb.dll', 'Mono.Cecil.Rocks.dll',
-    'MonoMod.Backports.dll', 'MonoMod.Core.dll', 'MonoMod.Iced.dll', 'MonoMod.ILHelpers.dll',
-    'MonoMod.RuntimeDetour.dll', 'MonoMod.Utils.dll')
-foreach ($name in $files) { Copy-Item -LiteralPath (Join-Path $binaryDir $name) -Destination $stage }
-foreach ($name in @('AutoSorter.json', 'README.md', 'README-RU.md', 'DESCRIPTION-EN.md', 'RELEASE-NOTES.md', 'CHANGELOG.md', 'LICENSE', 'LICENSE-BuildPlanner.txt', 'THIRD-PARTY-NOTICES.txt', 'VALIDATION.md')) {
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage
+# Builds Release, runs the rule tests and zips a package a player can run without building anything
+# (Keen's SE2 Prototype Skill template, plus AutoSorter's docs and settings):
+#   AutoSorter.dll, 0Harmony.dll, launch.cmd (double-click), launch.ps1, find-game.ps1, AutoSorter.json,
+#   README (EN + RU), CHANGELOG, licences, built-for.txt (the game build it was compiled against)
+# Output: dist\AutoSorter_v<version>.zip   (version from SE2AutoSorter.csproj unless -Version is given)
+param([string]$Version, [string]$Dotnet = "dotnet")
+$ErrorActionPreference = "Stop"
+$repo = $PSScriptRoot
+$name = "AutoSorter"
+if (-not $Version) {
+    $Version = @(([xml](Get-Content (Join-Path $repo "SE2AutoSorter.csproj") -Raw)).Project.PropertyGroup.Version | Where-Object { $_ })[0]
 }
-Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Object {
-    '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash, $_.Name
-} | Set-Content -LiteralPath (Join-Path $stage 'SHA256SUMS.txt') -Encoding utf8
-New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-$zip = Join-Path $OutputDirectory 'AutoSorter-0.4.1.zip'
-Compress-Archive -LiteralPath $stage -DestinationPath $zip -Force
-Write-Output "Package: $zip"
-# Leave only this small staging directory for inspection; no recursive cleanup of computed paths.
 
+& $Dotnet build (Join-Path $repo "SE2AutoSorter.csproj") -c Release --nologo -v q
+if ($LASTEXITCODE -ne 0) { throw "Release build failed" }
+& $Dotnet run --project (Join-Path $repo "tests\AutoSorter.Tests.csproj") -c Release
+if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
+
+$dist = Join-Path $repo "dist"
+$stage = Join-Path $dist "stage"
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Force $stage | Out-Null
+
+Copy-Item (Join-Path $repo "bin\Release\$name.dll") $stage
+Copy-Item (Join-Path $repo "bin\Release\0Harmony.dll") $stage
+Copy-Item (Join-Path $repo "tools\launch.cmd") $stage
+Copy-Item (Join-Path $repo "tools\launch.ps1") $stage
+Copy-Item (Join-Path $repo "tools\find-game.ps1") $stage
+foreach ($doc in @("AutoSorter.json", "README.md", "README-RU.md", "DESCRIPTION-EN.md", "RELEASE-NOTES.md", "CHANGELOG.md", "VALIDATION.md", "LICENSE", "LICENSE-BuildPlanner.txt", "THIRD-PARTY-NOTICES.txt")) {
+    Copy-Item (Join-Path $repo $doc) $stage
+}
+# Harmony is MIT: its licence text must travel with 0Harmony.dll.
+$harmonyLicense = Join-Path $repo "tools\0Harmony-LICENSE.txt"
+if (-not (Test-Path $harmonyLicense)) { throw "tools\0Harmony-LICENSE.txt is missing; it must ship with 0Harmony.dll." }
+Copy-Item $harmonyLicense $stage
+
+# The game build the DLL was compiled against (this machine's Game2Dir), for the launcher.
+$props = Join-Path $repo "Game2Dir.local.props"
+if (Test-Path $props) {
+    $game2 = ([xml](Get-Content $props -Raw)).Project.PropertyGroup.Game2Dir
+    $sim = Join-Path $game2 "Game2.Simulation.dll"
+    if (Test-Path $sim) {
+        $built = (Get-Item $sim).VersionInfo.FileVersion
+        Set-Content (Join-Path $stage "built-for.txt") $built -Encoding ascii
+        Write-Host "AutoSorter $Version built for game $built"
+    }
+}
+
+$zip = Join-Path $dist "${name}_v$Version.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+# Zip with forward-slash entry names inside an AutoSorter\ folder.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$stageFull = (Get-Item $stage).FullName
+$archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+try {
+    foreach ($f in Get-ChildItem $stageFull -Recurse -File) {
+        $entry = "AutoSorter/" + $f.FullName.Substring($stageFull.Length + 1).Replace('\', '/')
+        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $entry) | Out-Null
+    }
+} finally { $archive.Dispose() }
+Write-Host "Package created: $zip"

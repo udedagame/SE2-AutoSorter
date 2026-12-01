@@ -1,5 +1,35 @@
 # Changelog / История изменений
 
+## 0.6.0 — 2026-11-30 (built with Keen's SE2 Prototype Skill)
+
+**Rebuilt on Keen's official SE2 Prototype Skill.** Same sorting rules as 0.5.0; what changed is how the plugin hooks into the game:
+- Harmony instead of MonoMod, through Keen's SE2Core: every feature ("Sort button", "Keep tools on deposit (Alt+RMB)", "Background auto-sort") is checked before anything is patched. After a game update a feature whose game code changed switches off with a log line naming what is gone; the rest keeps working, and an error inside AutoSorter's own hook can no longer break the game's method.
+- The sort button is no longer a patch at all: it listens to Avalonia's `Control.LoadedEvent` for terminal inventory lists (Keen's route for precompiled XAML views, which Harmony cannot patch).
+- All game code lives in `Game\`; the sorting rules stay plain data with tests.
+- The old background auto-sort (off by default) now runs from the plugin's 1 Hz engine-thread tick instead of a Session.Update hook.
+- Package as in Keen's template: `AutoSorter.dll` + `0Harmony.dll` + `launch.cmd` (finds the Steam install with `find-game.ps1`, checks `built-for.txt`). The DLL keeps its name, so existing `-plugins:` launch options keep working.
+- The plugin log moved to `%APPDATA%\SpaceEngineers2\AutoSorter\` (Keen's standard place, one file per game start). Settings stay in `AutoSorter.json` next to the DLL.
+
+**Пересобран на официальном SE2 Prototype Skill от Keen.** Правила сортировки те же, что в 0.5.0; изменилось, как плагин встраивается в игру:
+- Harmony вместо MonoMod, через ядро SE2Core от Keen: каждая функция («Sort button», «Keep tools on deposit (Alt+RMB)», «Background auto-sort») проверяется до установки патчей. После обновления игры функция, чей код в игре изменился, отключается со строкой в журнале, что именно пропало; остальное работает, а ошибка внутри перехвата AutoSorter больше не может сломать метод игры.
+- Кнопка сортировки больше вообще не патч: она слушает событие Avalonia `Control.LoadedEvent` для списков инвентаря терминала (способ Keen для окон из скомпилированного XAML, которые Harmony пропатчить не может).
+- Весь код, который трогает игру, — в `Game\`; правила сортировки — простые данные с тестами.
+- Старая фоновая автосортировка (по умолчанию выключена) теперь работает от секундного тика плагина в потоке движка, а не от перехвата Session.Update.
+- Пакет как в шаблоне Keen: `AutoSorter.dll` + `0Harmony.dll` + `launch.cmd` (находит игру в Steam через `find-game.ps1`, сверяет `built-for.txt`). Имя DLL прежнее, поэтому старые параметры запуска `-plugins:` работают.
+- Журнал плагина переехал в `%APPDATA%\SpaceEngineers2\AutoSorter\` (стандартное место Keen, файл на каждый запуск). Настройки по-прежнему в `AutoSorter.json` рядом с DLL.
+
+## 0.5.0 — 2026-11-30 (SE2 Prototype edition)
+
+**Packaged as an SE2 Prototype.** Keen launched SE2 Prototypes and updated the EULA to allow plugins. The zip now contains `launch.cmd`: it finds the Steam copy of Space Engineers 2, checks that the game is not older than the build AutoSorter was compiled for (`BUILT-FOR.txt`) and starts the game with `-plugins:`. Steam launch options still work. Includes the 0.4.2 fix (duplicate stacks merged with a single container). Sorting logic unchanged.
+
+**Упакован как SE2 Prototype.** Keen запустили SE2 Prototypes и обновили лицензионное соглашение: плагины разрешены. В архиве теперь есть `launch.cmd`: он находит Space Engineers 2 в Steam, проверяет, что игра не старше версии, под которую собран AutoSorter (`BUILT-FOR.txt`), и запускает игру с `-plugins:`. Параметры запуска Steam по-прежнему работают. Включает исправление 0.4.2 (слияние стопок при одном контейнере). Логика сортировки не менялась.
+
+## 0.4.2 — 2026-11-26 (internal test / внутренний тест)
+
+**Fix: duplicate stacks were not merged when the list had only one cargo container.** 0.4.1 merged stacks, but only after checking for at least 2 containers, so in a list with one big container ("ore 300" + "ore 5000") the button did nothing. Now one container is enough: its duplicate stacks are merged, nothing is moved anywhere else. The log lists every duplicate stack (slot and amount) at the start of each press.
+
+**Исправлено: одинаковые стопки не сливались, если в списке один грузовой контейнер.** В 0.4.1 слияние было, но шло после проверки «минимум 2 контейнера», поэтому в списке с одним большим контейнером («руда 300» + «руда 5000») кнопка ничего не делала. Теперь достаточно одного контейнера: его одинаковые стопки сливаются, больше ничего никуда не переносится. В журнале при каждом нажатии видны все повторяющиеся стопки (ячейка и количество).
+
 ## 0.4.1 — 2026-11-24
 
 **New: duplicate stacks are merged.** In Space Engineers 2 a stack has no size limit; a second stack of the same item (e.g. "grid 50" + "grid 30") appears when items are dropped onto a specific slot, and the game never joins them afterwards. Each press now first merges such stacks inside every container (the last stack is dropped onto the first one, so slot numbers cannot shift).

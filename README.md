@@ -51,9 +51,16 @@ The game's quick deposit (**Alt + right mouse button** on a container) unloads e
 
 ## Installation
 
-1. Download **`AutoSorter-0.4.1.zip`** from the release's **Assets** (not GitHub's "Source code" archives).
-2. Close the game. Extract the whole **AutoSorter** folder to a permanent place, for example `D:\SE2Mods\AutoSorter`. Keep all DLLs together.
-3. In Steam: **Space Engineers 2 → Properties → General → Launch Options**, enter:
+AutoSorter is built the way Keen's official **SE2 Prototypes** are (their SE2 Prototype Skill: Harmony patches, per-feature checks): plugins are allowed by the updated Space Engineers 2 EULA. A plugin runs as real code on your PC — install it only if you trust where you got it.
+
+**Easy way (launch.cmd):**
+
+1. Download **`AutoSorter_v0.6.0.zip`** from the release's **Assets** (not GitHub's "Source code" archives).
+2. Extract the whole **AutoSorter** folder to a permanent place, for example `D:\SE2Mods\AutoSorter`. Keep all files together.
+3. Double-click **`launch.cmd`**. It finds your Steam copy of Space Engineers 2 (`find-game.ps1`), checks the game version (`built-for.txt`) and starts the game with AutoSorter. If it can't find Steam, run `.\find-game.ps1 -SteamDir "<folder containing steam.exe>"` once in PowerShell. Starting the game from Steam as usual runs it **without** AutoSorter.
+
+**Steam launch options (if you want Steam's Play button, or several plugins):**
+In Steam: **Space Engineers 2 → Properties → General → Launch Options**, enter:
 
    ```text
    "-plugins:D:\SE2Mods\AutoSorter\AutoSorter.dll"
@@ -66,9 +73,10 @@ The game's quick deposit (**Alt + right mouse button** on a container) unloads e
    ```
 
    Use your real paths. If you already have a `-plugins:` argument, add the path to it with `;` — do not add a second `-plugins:`.
-4. Start the game, open a container, **Inventory** tab: the three-bar button is at the top right of each list.
 
-`AutoSorter.log` next to the DLL should contain `AutoSorter 0.4.1 starting` and `Hook installed on InventoryList.InitializeComponent`.
+Then open a container, **Inventory** tab: the three-bar button is at the top right of each list.
+
+The plugin log is in `%APPDATA%\SpaceEngineers2\AutoSorter\` (one file per game start; the newest is the real game). It should contain `Plugin loaded. AutoSorter 0.6.0`, `Feature "Sort button": ON (0 hooks)` and `Feature "Keep tools on deposit (Alt+RMB)": ON (2 hooks)`. Settings stay in `AutoSorter.json` next to the DLL.
 
 **Updating from 0.2.x:** close the game and replace the files. Your old `AutoSorter.json` keeps working; with it the button is on and the old timed auto-sort is **off**.
 
@@ -91,26 +99,28 @@ The game's quick deposit (**Alt + right mouse button** on a container) unloads e
 
 ## Log
 
-`AutoSorter.log` lists, for every press: the containers used (numbered top to bottom), skipped inventories and why, the decision for each item kind (`sort` / `KEEP IN PLACE`), and every transfer (`Move 173 x SteelTube_Item: #1 -> #2`). Please attach it when reporting a problem, with your game version.
+The plugin log (`%APPDATA%\SpaceEngineers2\AutoSorter\`) lists, for every press: the containers used (numbered top to bottom), skipped inventories and why, the decision for each item kind (`sort` / `KEEP IN PLACE`), and every transfer (`Move 173 x SteelTube_Item: #1 -> #2`). Please attach it when reporting a problem, with your game version.
 
 ## Limits
 
 - Local worlds (server running inside the game process). Remote and dedicated servers are not supported.
 - Containers with more than one inventory (production blocks) are not sorted.
 - The button sorts every container shown in that list. If the list shows several grids (for example your station **and** a docked ship), pick a single grid in the list's dropdown first.
-- Built and tested against game assembly 4.0.0.3165. A game update may change the internal API; the plugin then logs the failed hook and the game keeps working without the button.
+- Built against Space Engineers 2 4.0.0.3169 (Steam). After a game update every feature is checked before anything is patched: a feature whose game code changed switches off with a log line naming what is gone, and the rest keeps working.
 
 ## Building from source
 
 Requires the .NET 9 SDK and your own installed copy of Space Engineers 2.
 
 ```powershell
-dotnet build AutoSorter.csproj -c Release -p:GameDir="D:\SteamLibrary\steamapps\common\SpaceEngineers2\Game2"
+dotnet build SE2AutoSorter.csproj -c Release      # finds the Steam install itself (tools\find-game.ps1)
 dotnet run --project tests/AutoSorter.Tests.csproj -c Release
 ```
 
-`package.ps1` builds, runs the tests and creates `AutoSorter-0.4.1.zip`; `build.cmd` does the same with a double click and installs into `D:\SE2Mods\AutoSorter` if that folder exists.
+Layout (Keen's SE2 Prototype Skill): `Game\` is the only code that touches the game (`Game\Hooks.cs` declares the features and their hooks), the sorting rules (`SortPlan.cs`, `Rules.cs`) work on plain data and are covered by the tests, `SE2Core\` is Keen's shared core (vendored, unchanged). `run-game.ps1` builds, deploys and launches the game.
+
+`package.ps1` builds, runs the tests and creates `dist\AutoSorter_v<version>.zip`; `build.cmd` does the same with a double click and installs into `D:\SE2Mods\AutoSorter` if that folder exists.
 
 ## Credits and licenses
 
-MIT licensed (`LICENSE`). [BuildPlanner by Vito Pistelli](https://github.com/viligante8/SpaceEngineers2BuildPlanner) was the reference for plugin loading and the terminal UI (MIT, `LICENSE-BuildPlanner.txt`). Bundled MonoMod / Mono.Cecil / iced notices: `THIRD-PARTY-NOTICES.txt`. No game files are distributed.
+MIT licensed (`LICENSE`). [BuildPlanner by Vito Pistelli](https://github.com/viligante8/SpaceEngineers2BuildPlanner) was the reference for plugin loading and the terminal UI (MIT, `LICENSE-BuildPlanner.txt`). Bundled [Harmony](https://github.com/pardeike/Harmony) (`0Harmony.dll`, MIT, `0Harmony-LICENSE.txt`); `SE2Core` comes from Keen's SE2 Prototype Skill (MIT). See `THIRD-PARTY-NOTICES.txt`. No game files are distributed.

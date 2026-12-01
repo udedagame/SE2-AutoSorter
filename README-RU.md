@@ -51,9 +51,16 @@ AutoSorter добавляет кнопку **«Сортировать»** (тр�
 
 ## Установка
 
-1. Скачайте **`AutoSorter-0.4.1.zip`** в разделе **Assets** релиза (не архивы GitHub «Source code»).
-2. Закройте игру. Распакуйте всю папку **AutoSorter** в постоянное место, например `D:\SE2Mods\AutoSorter`. Все DLL должны лежать вместе.
-3. В Steam: **Space Engineers 2 → Свойства → Общие → Параметры запуска**, укажите:
+AutoSorter устроен так же, как официальные **SE2 Prototypes** от Keen (их SE2 Prototype Skill: патчи Harmony, проверка каждой функции): обновлённое лицензионное соглашение Space Engineers 2 разрешает плагины. Плагин — это настоящий код на вашем компьютере, ставьте его, только если доверяете источнику.
+
+**Простой способ (launch.cmd):**
+
+1. Скачайте **`AutoSorter_v0.6.0.zip`** в разделе **Assets** релиза (не архивы GitHub «Source code»).
+2. Распакуйте всю папку **AutoSorter** в постоянное место, например `D:\SE2Mods\AutoSorter`. Все файлы должны лежать вместе.
+3. Запустите двойным щелчком **`launch.cmd`**. Он сам найдёт Space Engineers 2 в Steam (`find-game.ps1`), проверит версию игры (`built-for.txt`) и запустит её с AutoSorter. Если Steam не найден, один раз выполните в PowerShell `.\find-game.ps1 -SteamDir "<папка со steam.exe>"`. Обычный запуск из Steam — **без** AutoSorter.
+
+**Параметры запуска Steam (если хотите кнопку «Играть» в Steam или несколько плагинов):**
+В Steam: **Space Engineers 2 → Свойства → Общие → Параметры запуска**, укажите:
 
    ```text
    "-plugins:D:\SE2Mods\AutoSorter\AutoSorter.dll"
@@ -66,9 +73,10 @@ AutoSorter добавляет кнопку **«Сортировать»** (тр�
    ```
 
    Подставьте свои пути. Если `-plugins:` уже есть, допишите путь в него через `;` — второй `-plugins:` не добавляйте.
-4. Запустите игру, откройте контейнер, вкладка **«Инвентарь»**: кнопка с тремя полосками — справа вверху каждого списка.
 
-В `AutoSorter.log` рядом с DLL должны появиться строки `AutoSorter 0.4.1 starting` и `Hook installed on InventoryList.InitializeComponent`.
+Затем откройте контейнер, вкладка **«Инвентарь»**: кнопка с тремя полосками — справа вверху каждого списка.
+
+Журнал плагина лежит в `%APPDATA%\SpaceEngineers2\AutoSorter\` (по файлу на каждый запуск, самый новый — настоящая игра). В нём должны быть строки `Plugin loaded. AutoSorter 0.6.0`, `Feature "Sort button": ON (0 hooks)` и `Feature "Keep tools on deposit (Alt+RMB)": ON (2 hooks)`. Настройки по-прежнему в `AutoSorter.json` рядом с DLL.
 
 **Обновление с 0.2.x:** закройте игру и замените файлы. Старый `AutoSorter.json` подходит: с ним кнопка включена, а старая автосортировка по таймеру **выключена**.
 
@@ -91,26 +99,28 @@ AutoSorter добавляет кнопку **«Сортировать»** (тр�
 
 ## Журнал
 
-В `AutoSorter.log` для каждого нажатия записано: какие контейнеры участвуют (пронумерованы сверху вниз), какие пропущены и почему, решение по каждому виду предметов (`sort` / `KEEP IN PLACE`) и каждый перенос (`Move 173 x SteelTube_Item: #1 -> #2`). При сообщении об ошибке приложите журнал и укажите версию игры.
+В журнале плагина (`%APPDATA%\SpaceEngineers2\AutoSorter\`) для каждого нажатия записано: какие контейнеры участвуют (пронумерованы сверху вниз), какие пропущены и почему, решение по каждому виду предметов (`sort` / `KEEP IN PLACE`) и каждый перенос (`Move 173 x SteelTube_Item: #1 -> #2`). При сообщении об ошибке приложите журнал и укажите версию игры.
 
 ## Ограничения
 
 - Локальные миры (сервер работает внутри процесса игры). Удалённые и выделенные серверы не поддерживаются.
 - Блоки с несколькими инвентарями (производственные) не сортируются.
 - Кнопка сортирует все контейнеры, показанные в этом списке. Если в списке несколько сеток (например, станция **и** пристыкованный корабль), сначала выберите одну сетку в выпадающем списке.
-- Собрано и проверено на сборке игры 4.0.0.3165. Обновление игры может изменить внутренний API: тогда плагин запишет ошибку в журнал, а игра продолжит работать без кнопки.
+- Собрано под Space Engineers 2 4.0.0.3169 (Steam). После обновления игры каждая функция проверяется до установки патчей: если её код в игре изменился, она отключается со строкой в журнале, что именно пропало, а остальное продолжает работать.
 
 ## Сборка из исходников
 
 Нужны .NET 9 SDK и ваша установленная копия Space Engineers 2.
 
 ```powershell
-dotnet build AutoSorter.csproj -c Release -p:GameDir="D:\SteamLibrary\steamapps\common\SpaceEngineers2\Game2"
+dotnet build SE2AutoSorter.csproj -c Release      # игру в Steam находит сам (tools\find-game.ps1)
 dotnet run --project tests/AutoSorter.Tests.csproj -c Release
 ```
 
-`package.ps1` собирает, прогоняет тесты и создаёт `AutoSorter-0.4.1.zip`; `build.cmd` делает то же по двойному щелчку и ставит плагин в `D:\SE2Mods\AutoSorter`, если такая папка есть.
+Устройство (по SE2 Prototype Skill от Keen): `Game\` — единственный код, который трогает игру (`Game\Hooks.cs` объявляет функции и их перехваты), правила сортировки (`SortPlan.cs`, `Rules.cs`) работают на простых данных и покрыты тестами, `SE2Core\` — общее ядро Keen (копия без изменений). `run-game.ps1` собирает, раскладывает и запускает игру.
+
+`package.ps1` собирает, прогоняет тесты и создаёт `dist\AutoSorter_v<version>.zip`; `build.cmd` делает то же по двойному щелчку и ставит плагин в `D:\SE2Mods\AutoSorter`, если такая папка есть.
 
 ## Благодарности и лицензии
 
-Лицензия MIT (`LICENSE`). Ориентиром по загрузке плагина и интерфейсу терминала был [BuildPlanner от Vito Pistelli](https://github.com/viligante8/SpaceEngineers2BuildPlanner) (MIT, `LICENSE-BuildPlanner.txt`). Уведомления о MonoMod / Mono.Cecil / iced — в `THIRD-PARTY-NOTICES.txt`. Файлы игры не распространяются.
+Лицензия MIT (`LICENSE`). Ориентиром по загрузке плагина и интерфейсу терминала был [BuildPlanner от Vito Pistelli](https://github.com/viligante8/SpaceEngineers2BuildPlanner) (MIT, `LICENSE-BuildPlanner.txt`). В комплекте [Harmony](https://github.com/pardeike/Harmony) (`0Harmony.dll`, MIT, `0Harmony-LICENSE.txt`); `SE2Core` — из SE2 Prototype Skill от Keen (MIT). Подробности в `THIRD-PARTY-NOTICES.txt`. Файлы игры не распространяются.
