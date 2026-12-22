@@ -26,7 +26,8 @@ namespace AutoSorter;
 public class AutoSorterPlugin : IPlugin, IDisposable
 {
     private readonly Timer _timer;
-    private bool _installed;
+    private readonly global::AutoSorter.Game.StartGate _gate = new();
+    private volatile bool _installed;
     private int _tickQueued;
     private volatile bool _disposed;
 
@@ -43,14 +44,21 @@ public class AutoSorterPlugin : IPlugin, IDisposable
     {
         try
         {
-            if (!_disposed && VRageCore.HasValue)
+            if (!_disposed && VRageCore.HasValue && !_installed)
             {
-                if (!_installed)
-                {
-                    _installed = true;
-                    Install();
-                }
-
+                // 0.6.1: nothing touches the game until it has finished starting (Game\StartGate.cs),
+                // and the install runs on the engine thread, not on this timer thread.
+                if (_gate.ReadyToInstall())
+                    Singleton<VRageCore>.Instance.UpdateQueue.Enqueue(() =>
+                    {
+                        if (_disposed)
+                            return;
+                        Install();
+                        _installed = true;
+                    });
+            }
+            else if (!_disposed && VRageCore.HasValue)
+            {
                 if (Settings.Current.Enabled && Interlocked.CompareExchange(ref _tickQueued, 1, 0) == 0)
                 {
                     Singleton<VRageCore>.Instance.UpdateQueue.Enqueue(() =>

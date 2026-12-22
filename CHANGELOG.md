@@ -1,5 +1,11 @@
 # Changelog / История изменений
 
+## 0.6.1 — 2026-12-01 (safe start / безопасный запуск)
+
+**Fix: possible black screen at game start with more than one prototype loaded.** 0.6.0 patched the game from a background timer 2 s after load, while the game was still creating its window and UI; with a second prototype doing the same at the same moment, some starts hung on a black screen. Now AutoSorter waits until the engine is running and the game UI exists, plus 5 quiet seconds, and installs its hooks on the engine thread. If the UI never appears it installs anyway after 90 s. Each step is logged with its time ("Start: …"). Sorting unchanged.
+
+**Исправление: возможный чёрный экран при запуске игры с несколькими прототипами.** 0.6.0 ставил хуки с фонового таймера через 2 с после загрузки, пока игра ещё создавала окно и интерфейс; если второй прототип делал то же в тот же миг, часть запусков зависала на чёрном экране. Теперь AutoSorter ждёт, пока заработает движок и появится интерфейс игры, плюс 5 спокойных секунд, и ставит хуки в потоке движка. Если интерфейс так и не появился — ставит через 90 с. Каждый шаг пишется в журнал со временем («Start: …»). Сортировка не менялась.
+
 ## 0.6.0 — 2026-11-30 (built with Keen's SE2 Prototype Skill)
 
 **Rebuilt on Keen's official SE2 Prototype Skill.** Same sorting rules as 0.5.0; what changed is how the plugin hooks into the game:
